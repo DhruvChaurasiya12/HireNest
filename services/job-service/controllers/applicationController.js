@@ -1,8 +1,8 @@
 const db = require("../config/db");
-const sendNotification = require("../utils/sendNotification");
 const publishEvent = require("../utils/publishEvent");
 
 // Apply for a job
+
 const applyForJob = async (req, res) => {
   try {
     const applicantId = req.user.id;
@@ -31,13 +31,15 @@ const applyForJob = async (req, res) => {
 
     // 2. Get applicant's current resume
     const profile = await db.query(
-      `SELECT resume_url
+      `SELECT resume_public_id
        FROM applicant_profiles
        WHERE user_id = $1`,
       [applicantId],
     );
 
-    if (!profile.rows[0]?.resume_url) {
+    const resumePublicId = profile.rows[0]?.resume_public_id;
+
+    if (!resumePublicId) {
       return res.status(400).json({
         success: false,
         message: "Please upload your resume before applying",
@@ -50,12 +52,12 @@ const applyForJob = async (req, res) => {
         job_id,
         applicant_id,
         cover_letter,
-        resume_url
+        resume_public_id
       )
       VALUES ($1, $2, $3, $4)
       ON CONFLICT (job_id, applicant_id) DO NOTHING
       RETURNING *`,
-      [jobId, applicantId, cover_letter ?? null, profile.rows[0].resume_url],
+      [jobId, applicantId, cover_letter ?? null, resumePublicId],
     );
 
     if (result.rowCount === 0) {
@@ -107,6 +109,7 @@ const applyForJob = async (req, res) => {
 };
 
 // Applicant: view all their applications
+
 const getMyApplications = async (req, res) => {
   try {
     const applicantId = req.user.id;
@@ -116,21 +119,30 @@ const getMyApplications = async (req, res) => {
         a.id AS application_id,
         a.status,
         a.cover_letter,
-        a.resume_url,
+        (a.resume_public_id IS NOT NULL) AS has_resume,
         a.applied_at,
         a.updated_at,
+
         j.id AS job_id,
         j.title AS job_title,
         j.location,
         j.job_type,
         j.work_mode,
         j.status AS job_status,
+
         c.name AS company_name,
         c.logo AS company_logo
+
        FROM applications a
-       JOIN jobs j ON j.id = a.job_id
-       JOIN companies c ON c.id = j.company_id
+
+       JOIN jobs j
+         ON j.id = a.job_id
+
+       JOIN companies c
+         ON c.id = j.company_id
+
        WHERE a.applicant_id = $1
+
        ORDER BY a.applied_at DESC`,
       [applicantId],
     );
@@ -180,12 +192,15 @@ const getJobApplications = async (req, res) => {
           a.applied_at,
 
           u.name,
+          u.name AS applicant_name,
           u.email,
 
           ap.profile_image,
           ap.bio,
           ap.linkedin_url,
-          a.resume_url,
+
+          (ap.resume_public_id IS NOT NULL) AS has_resume,
+          ap.resume_name,
 
           CASE
             WHEN EXISTS (
@@ -236,7 +251,7 @@ const getJobApplications = async (req, res) => {
 
     return res.status(500).json({
       success: false,
-      message: "Failed to fetch job applications",
+      message: "Failed to fetch applications",
     });
   }
 };

@@ -191,9 +191,6 @@ const Navbar = () => {
                   <p className="truncate text-sm font-semibold text-slate-800">
                     {profileData?.name || user?.name || "My Account"}
                   </p>
-                  <p className="text-xs capitalize text-slate-500">
-                    {profileData?.role || user?.role}
-                  </p>
                 </div>
 
                 <ChevronDown

@@ -387,7 +387,7 @@ const ApplicantProfile = () => {
 
       setProfile((prev) => ({
         ...prev,
-        resume_url: response.resume?.url,
+        has_resume: true,
         resume_name: response.resume?.name,
       }));
 
@@ -420,7 +420,7 @@ const ApplicantProfile = () => {
 
       setProfile((prev) => ({
         ...prev,
-        resume_url: null,
+        has_resume: false,
         resume_name: null,
       }));
 
@@ -487,6 +487,47 @@ const ApplicantProfile = () => {
       );
     } finally {
       setAutofilling(false);
+    }
+  };
+
+  const handleViewResume = async () => {
+    const newWindow = window.open("", "_blank");
+
+    try {
+      const blob = await userService.getOwnResume();
+
+      const url = URL.createObjectURL(blob);
+
+      if (newWindow) {
+        newWindow.location.href = url;
+      } else {
+        window.location.href = url;
+      }
+
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } catch (err) {
+      newWindow?.close();
+      showError("Unable to open resume.");
+    }
+  };
+
+  const handleDownloadResume = async () => {
+    try {
+      const blob = await userService.getOwnResume(true);
+
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+
+      link.href = url;
+      link.download = profile.resume_name || "resume.pdf";
+
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      showError("Unable to download resume.");
     }
   };
 
@@ -908,7 +949,7 @@ const ApplicantProfile = () => {
             onChange={handleResumeUpload}
           />
 
-          {profile.resume_url ? (
+          {profile.has_resume ? (
             <div className="flex flex-col gap-4 rounded-xl border border-slate-200 bg-slate-50 p-4 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex min-w-0 items-center gap-3">
                 <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-red-50 text-red-600">
@@ -924,15 +965,23 @@ const ApplicantProfile = () => {
               </div>
 
               <div className="flex flex-wrap gap-2">
-                <a
-                  href={profile.resume_url}
-                  target="_blank"
-                  rel="noreferrer"
+                <button
+                  type="button"
+                  onClick={handleViewResume}
+                  className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                >
+                  <FileText size={15} />
+                  View
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleDownloadResume}
                   className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100"
                 >
                   <Download size={15} />
-                  View
-                </a>
+                  Download
+                </button>
 
                 <button
                   onClick={() => resumeInputRef.current?.click()}
@@ -984,7 +1033,7 @@ const ApplicantProfile = () => {
             </p>
           )}
 
-          {profile.resume_url && (
+          {profile.has_resume && (
             <div className="mt-6 rounded-xl border border-indigo-100 bg-indigo-50/60 p-5">
               <div className="flex items-start gap-3">
                 <div className="rounded-lg bg-white p-2 text-indigo-600">

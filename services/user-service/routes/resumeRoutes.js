@@ -6,6 +6,7 @@ const {
   deleteResume,
   parseExistingResume,
   autoFillProfile,
+  getResume,
 } = require("../controllers/resumeController");
 
 const {
@@ -28,6 +29,20 @@ router.delete(
   authMiddleware,
   authorizeRoles("applicant"),
   deleteResume
+);
+
+router.get(
+  "/download",
+  authMiddleware,
+  authorizeRoles("applicant"),
+  getResume,
+);
+
+router.get(
+  "/:applicantId/download",
+  authMiddleware,
+  authorizeRoles("recruiter"),
+  getResume,
 );
 
 router.post(

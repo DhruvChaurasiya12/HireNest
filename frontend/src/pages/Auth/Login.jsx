@@ -36,9 +36,6 @@ const Login = () => {
 
       toast.success("Welcome to HireNest!");
 
-      const defaultPath =
-        data.user.role === "recruiter" ? "/recruiter/applications" : "/jobs";
-
       const requestedPath = location.state?.from?.pathname;
 
       const destination =

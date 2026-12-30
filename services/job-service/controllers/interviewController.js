@@ -180,7 +180,7 @@ const submitPreferredTime = async (req, res) => {
 
     const result = await db.query(
       `UPDATE interviews i
-       SET preferred_at = $1,
+       SET preferred_at = $1::timestamptz,
            updated_at = CURRENT_TIMESTAMP
        FROM applications a
        WHERE i.id = $2
@@ -296,9 +296,9 @@ const updateInterviewStatus = async (req, res) => {
       `UPDATE interviews i
        SET status = $1::varchar,
            scheduled_at = CASE
-             WHEN $1::varchar = 'scheduled' THEN $2::timestamp
-             ELSE i.scheduled_at
-           END,
+              WHEN $1::varchar = 'scheduled' THEN $2::timestamptz
+              ELSE i.scheduled_at
+            END,
            updated_at = CURRENT_TIMESTAMP
        FROM applications a
        JOIN jobs j ON j.id = a.job_id

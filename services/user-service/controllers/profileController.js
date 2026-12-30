@@ -9,12 +9,25 @@ const getProfile = async (req, res) => {
       role === "applicant" ? "applicant_profiles" : "recruiter_profiles";
 
     const result = await db.query(
-      `SELECT u.id, u.name, u.email, u.role,
-                    p.profile_image, p.bio,
-                    ${role === "applicant" ? "p.linkedin_url, p.resume_url, p.resume_name" : "NULL AS linkedin_url, NULL AS resume_url, NULL AS resume_name"}
-             FROM users u
-             LEFT JOIN ${table} p ON u.id = p.user_id
-             WHERE u.id = $1`,
+      `SELECT
+          u.id,
+          u.name,
+          u.email,
+          u.role,
+          p.profile_image,
+          p.bio,
+          ${
+            role === "applicant"
+              ? `p.linkedin_url,
+                 p.resume_name,
+                 (p.resume_public_id IS NOT NULL) AS has_resume`
+              : `NULL AS linkedin_url,
+                 NULL AS resume_name,
+                 FALSE AS has_resume`
+          }
+       FROM users u
+       LEFT JOIN ${table} p ON u.id = p.user_id
+       WHERE u.id = $1`,
       [id],
     );
 
@@ -25,14 +38,14 @@ const getProfile = async (req, res) => {
       });
     }
 
-    res.status(200).json({
+    return res.status(200).json({
       success: true,
       profile: result.rows[0],
     });
   } catch (error) {
     console.error("Get profile error:", error);
 
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
       message: "Unable to fetch profile",
     });

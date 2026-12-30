@@ -8,9 +8,9 @@ const RoleBasedRoute = ({ allowedRoles }) => {
     return <Navigate to="/login" replace />;
   }
 
-  if (!allowedRoles.includes(user.role)) {
+  if (!user || !allowedRoles.includes(user.role)) {
     const redirectPath =
-      user.role === "recruiter" ? "/recruiter/dashboard" : "/applicant/profile";
+      user?.role === "recruiter" ? "/recruiter/jobs" : "/jobs";
 
     return <Navigate to={redirectPath} replace />;
   }

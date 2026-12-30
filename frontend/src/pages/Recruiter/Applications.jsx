@@ -12,12 +12,15 @@ import {
   Clock,
   Crown,
   LoaderCircle,
+  Download,
 } from "lucide-react";
 
 import { FaLinkedin as Linkedin } from "react-icons/fa";
 
 import jobService from "../../services/jobService";
 import applicationService from "../../services/applicationService";
+import userService from "../../services/userService";
+import { toast } from "react-toastify";
 
 const statusStyles = {
   pending: "bg-yellow-100 text-yellow-700",
@@ -135,7 +138,7 @@ function Applications() {
         ),
       );
     } catch (err) {
-      alert(
+      toast.error(
         err.response?.data?.message || "Failed to update application status",
       );
     } finally {
@@ -144,6 +147,7 @@ function Applications() {
   };
 
   // Send interview invitation
+
   const handleSendInvite = async (e) => {
     e.preventDefault();
 
@@ -168,13 +172,54 @@ function Applications() {
       setInviteApplication(null);
       setInviteMessage("");
 
-      alert(response.message || "Interview invitation sent successfully");
+      toast.success(
+        response.message || "Interview invitation sent successfully",
+      );
     } catch (err) {
-      alert(
+      toast.error(
         err.response?.data?.message || "Failed to send interview invitation",
       );
     } finally {
       setSendingInvite(false);
+    }
+  };
+
+  const handleViewApplicantResume = async (applicantId) => {
+    const newWindow = window.open("", "_blank");
+
+    try {
+      const blob = await userService.getApplicantResume(applicantId);
+      const url = URL.createObjectURL(blob);
+
+      if (newWindow) {
+        newWindow.location.href = url;
+      } else {
+        window.location.href = url;
+      }
+
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } catch (error) {
+      newWindow?.close();
+      toast.error("Unable to open applicant resume");
+    }
+  };
+
+  const handleDownloadApplicantResume = async (applicantId, name) => {
+    try {
+      const blob = await userService.getApplicantResume(applicantId, true);
+      const url = URL.createObjectURL(blob);
+
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `${name || "Applicant"}-Resume.pdf`;
+
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+
+      URL.revokeObjectURL(url);
+    } catch (error) {
+      toast.error("Unable to download applicant resume");
     }
   };
 
@@ -397,18 +442,33 @@ function Applications() {
                   )}
 
                   {/* Links */}
-                  <div className="mt-4 flex flex-wrap gap-3">
-                    {application.resume_url && (
-                      <a
-                        href={application.resume_url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
-                      >
-                        <FileText size={16} />
-                        View Resume
-                        <ExternalLink size={13} />
-                      </a>
+
+                  <div className="mt-5 flex flex-wrap items-center gap-3">
+                    {application.has_resume && (
+                      <>
+                        <button
+                          onClick={() =>
+                            handleViewApplicantResume(application.applicant_id)
+                          }
+                          className="inline-flex items-center gap-2 rounded-lg bg-indigo-50 px-4 py-2.5 text-sm font-semibold text-indigo-700 ring-1 ring-inset ring-indigo-200 transition-all duration-200 hover:bg-indigo-100 hover:ring-indigo-300 active:scale-[0.98]"
+                        >
+                          <FileText size={16} strokeWidth={2} />
+                          View Resume
+                        </button>
+
+                        <button
+                          onClick={() =>
+                            handleDownloadApplicantResume(
+                              application.applicant_id,
+                              application.applicant_name,
+                            )
+                          }
+                          className="inline-flex items-center gap-2 rounded-lg bg-slate-50 px-4 py-2.5 text-sm font-semibold text-slate-700 ring-1 ring-inset ring-slate-200 transition-all duration-200 hover:bg-slate-100 hover:ring-slate-300 active:scale-[0.98]"
+                        >
+                          <Download size={16} strokeWidth={2} />
+                          Download Resume
+                        </button>
+                      </>
                     )}
 
                     {application.linkedin_url && (
@@ -416,10 +476,10 @@ function Applications() {
                         href={application.linkedin_url}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-blue-700 hover:bg-blue-50"
+                        className="inline-flex items-center gap-2 rounded-lg bg-blue-50 px-4 py-2.5 text-sm font-semibold text-blue-700 ring-1 ring-inset ring-blue-200 transition-all duration-200 hover:bg-blue-100 hover:ring-blue-300 active:scale-[0.98]"
                       >
-                        <Linkedin size={16} />
-                        LinkedIn
+                        <Linkedin size={16} strokeWidth={2} />
+                        LinkedIn Profile
                         <ExternalLink size={13} />
                       </a>
                     )}

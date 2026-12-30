@@ -96,6 +96,24 @@ const userService = {
 
     return response.data;
   },
+
+  getOwnResume: async (download = false) => {
+    const response = await api.get("/users/resume/download", {
+      params: download ? { download: "true" } : {},
+      responseType: "blob",
+    });
+
+    return response.data;
+  },
+
+  getApplicantResume: async (applicantId, download = false) => {
+    const response = await api.get(`/users/resume/${applicantId}/download`, {
+      params: download ? { download: "true" } : {},
+      responseType: "blob",
+    });
+
+    return response.data;
+  },
 };
 
 export default userService;

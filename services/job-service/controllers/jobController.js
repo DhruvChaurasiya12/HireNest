@@ -494,7 +494,7 @@ const analyzeJobMatch = async (req, res) => {
          j.id,
          j.title,
          j.description,
-         ap.resume_url,
+         ap.resume_public_id,
          ap.resume_name
        FROM jobs j
        JOIN applicant_profiles ap
@@ -513,15 +513,26 @@ const analyzeJobMatch = async (req, res) => {
 
     const job = result.rows[0];
 
-    if (!job.resume_url) {
+    if (!job.resume_public_id) {
       return res.status(400).json({
         success: false,
         message: "Please upload your resume before analysis",
       });
     }
 
+    // Generate short-lived private Cloudinary URL
+    const resumeUrl = cloudinary.utils.private_download_url(
+      job.resume_public_id,
+      "pdf",
+      {
+        resource_type: "raw",
+        type: "authenticated",
+        expires_at: Math.floor(Date.now() / 1000) + 60,
+      },
+    );
+
     // Download resume PDF from Cloudinary
-    const resumeResponse = await axios.get(job.resume_url, {
+    const resumeResponse = await axios.get(resumeUrl, {
       responseType: "arraybuffer",
       timeout: 30000,
     });

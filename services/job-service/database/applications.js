@@ -13,7 +13,7 @@ const createApplicationsTable = async () => {
 
       cover_letter TEXT,
 
-      resume_url TEXT,
+      resume_public_id TEXT,
 
       status VARCHAR(30) DEFAULT 'applied'
         CHECK (status IN (

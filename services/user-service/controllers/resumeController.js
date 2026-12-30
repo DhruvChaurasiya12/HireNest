@@ -3,6 +3,14 @@ const cloudinary = require("../config/cloudinary");
 const axios = require("axios");
 const FormData = require("form-data");
 
+const getPrivateResumeUrl = (publicId) => {
+  return cloudinary.utils.private_download_url(publicId, "pdf", {
+    resource_type: "raw",
+    type: "authenticated",
+    expires_at: Math.floor(Date.now() / 1000) + 60,
+  });
+};
+
 const parseResumeWithAI = async (file) => {
   const form = new FormData();
 
@@ -27,14 +35,17 @@ const parseResumeWithAI = async (file) => {
   return response.data.data;
 };
 
-const uploadResumeToCloudinary = (file) => {
+const uploadResumeToCloudinary = (file, userId) => {
   return new Promise((resolve, reject) => {
+    const publicId = `applicant_${userId}_resume`;
+
     const stream = cloudinary.uploader.upload_stream(
       {
         folder: "HireNest/resumes",
+        public_id: publicId,
         resource_type: "raw",
-        use_filename: true,
-        unique_filename: true,
+        type: "authenticated",
+        overwrite: true,
       },
       (error, result) => {
         if (error) return reject(error);
@@ -49,6 +60,7 @@ const uploadResumeToCloudinary = (file) => {
 // Upload or replace resume
 const uploadResume = async (req, res) => {
   let uploadedResume;
+  let databaseUpdated = false;
 
   try {
     if (!req.file) {
@@ -60,63 +72,25 @@ const uploadResume = async (req, res) => {
 
     const userId = req.user.id;
 
-    // Upload new resume
-    uploadedResume = await uploadResumeToCloudinary(req.file);
+    // Upload or overwrite existing private Cloudinary resume
+    uploadedResume = await uploadResumeToCloudinary(req.file, userId);
 
-    const client = await db.connect();
-    let oldPublicId;
+    // Save resume details in database
+    await db.query(
+      `INSERT INTO applicant_profiles
+        (user_id, resume_name, resume_public_id)
+       VALUES ($1, $2, $3)
+       ON CONFLICT (user_id)
+       DO UPDATE SET
+         resume_name = EXCLUDED.resume_name,
+         resume_public_id = EXCLUDED.resume_public_id,
+         updated_at = CURRENT_TIMESTAMP`,
+      [userId, req.file.originalname, uploadedResume.public_id],
+    );
 
-    try {
-      await client.query("BEGIN");
+    databaseUpdated = true;
 
-      const existing = await client.query(
-        `SELECT resume_public_id
-         FROM applicant_profiles
-         WHERE user_id = $1
-         FOR UPDATE`,
-        [userId],
-      );
-
-      oldPublicId = existing.rows[0]?.resume_public_id;
-
-      await client.query(
-        `INSERT INTO applicant_profiles
-          (user_id, resume_url, resume_name, resume_public_id)
-         VALUES ($1, $2, $3, $4)
-         ON CONFLICT (user_id)
-         DO UPDATE SET
-           resume_url = EXCLUDED.resume_url,
-           resume_name = EXCLUDED.resume_name,
-           resume_public_id = EXCLUDED.resume_public_id,
-           updated_at = CURRENT_TIMESTAMP`,
-        [
-          userId,
-          uploadedResume.secure_url,
-          req.file.originalname,
-          uploadedResume.public_id,
-        ],
-      );
-
-      await client.query("COMMIT");
-    } catch (error) {
-      await client.query("ROLLBACK");
-      throw error;
-    } finally {
-      client.release();
-    }
-
-    // Delete old resume after successful database update
-    if (oldPublicId) {
-      try {
-        await cloudinary.uploader.destroy(oldPublicId, {
-          resource_type: "raw",
-        });
-      } catch (error) {
-        console.error("Old resume deletion failed:", error);
-      }
-    }
-
-    // Parse resume using AI after successful upload
+    // Parse resume using AI
     let parsedResume = null;
     let parsingError = null;
 
@@ -134,12 +108,10 @@ const uploadResume = async (req, res) => {
     return res.status(200).json({
       success: true,
       message: "Resume uploaded successfully",
-
       resume: {
         name: req.file.originalname,
-        url: uploadedResume.secure_url,
+        available: true,
       },
-
       parsing: {
         success: !!parsedResume,
         error: parsingError,
@@ -147,15 +119,14 @@ const uploadResume = async (req, res) => {
       },
     });
   } catch (error) {
-    // Remove newly uploaded file if database update fails
-    if (uploadedResume?.public_id) {
-      try {
-        await cloudinary.uploader.destroy(uploadedResume.public_id, {
-          resource_type: "raw",
-        });
-      } catch (deleteError) {
-        console.error("Resume cleanup failed:", deleteError);
-      }
+    // Only delete the uploaded asset if the database was not updated.
+    // Be careful: with a fixed public ID, this may also be the
+    // applicant's previously stored asset.
+    if (uploadedResume?.public_id && !databaseUpdated) {
+      console.error(
+        "Resume upload/database update failed. Check Cloudinary asset:",
+        uploadedResume.public_id,
+      );
     }
 
     console.error("Resume upload error:", error);
@@ -189,8 +160,7 @@ const deleteResume = async (req, res) => {
 
     await client.query(
       `UPDATE applicant_profiles
-       SET resume_url = NULL,
-           resume_name = NULL,
+       SET resume_name = NULL,
            resume_public_id = NULL,
            updated_at = CURRENT_TIMESTAMP
        WHERE user_id = $1`,
@@ -199,15 +169,8 @@ const deleteResume = async (req, res) => {
 
     await client.query("COMMIT");
 
-    if (oldPublicId) {
-      try {
-        await cloudinary.uploader.destroy(oldPublicId, {
-          resource_type: "raw",
-        });
-      } catch (error) {
-        console.error("Cloudinary resume deletion failed:", error);
-      }
-    }
+    // Do not delete the Cloudinary asset here.
+    // Existing applications may still reference this resume.
 
     return res.status(200).json({
       success: true,
@@ -232,28 +195,30 @@ const parseExistingResume = async (req, res) => {
     const userId = req.user.id;
 
     const result = await db.query(
-      `SELECT resume_url, resume_name
-       FROM applicant_profiles
-       WHERE user_id = $1`,
+      `SELECT resume_public_id, resume_name
+      FROM applicant_profiles
+      WHERE user_id = $1`,
       [userId],
     );
 
-    if (!result.rows[0]?.resume_url) {
+    const resume = result.rows[0];
+
+    if (!resume?.resume_public_id) {
       return res.status(404).json({
         success: false,
         message: "No resume found. Please upload a resume first.",
       });
     }
 
-    const axios = require("axios");
-
     // Download the applicant's own stored resume.
-    const fileResponse = await axios.get(result.rows[0].resume_url, {
-      responseType: "arraybuffer",
-      timeout: 30000,
-    });
+    const fileResponse = await axios.get(
+      getPrivateResumeUrl(resume.resume_public_id),
+      {
+        responseType: "arraybuffer",
+        timeout: 30000,
+      },
+    );
 
-    const FormData = require("form-data");
     const form = new FormData();
 
     form.append("resume", Buffer.from(fileResponse.data), {
@@ -297,15 +262,15 @@ const autoFillProfile = async (req, res) => {
 
     // 1. Get applicant's saved resume
     const resumeResult = await client.query(
-      `SELECT resume_url, resume_name
-       FROM applicant_profiles
-       WHERE user_id = $1`,
-      [applicantId]
+      `SELECT resume_public_id, resume_name
+      FROM applicant_profiles
+      WHERE user_id = $1`,
+      [applicantId],
     );
 
     if (
       resumeResult.rows.length === 0 ||
-      !resumeResult.rows[0].resume_url
+      !resumeResult.rows[0].resume_public_id
     ) {
       return res.status(400).json({
         success: false,
@@ -316,10 +281,13 @@ const autoFillProfile = async (req, res) => {
     const resume = resumeResult.rows[0];
 
     // 2. Download PDF from Cloudinary
-    const fileResponse = await axios.get(resume.resume_url, {
-      responseType: "arraybuffer",
-      timeout: 30000,
-    });
+    const fileResponse = await axios.get(
+      getPrivateResumeUrl(resume.resume_public_id),
+      {
+        responseType: "arraybuffer",
+        timeout: 30000,
+      },
+    );
 
     // 3. Send PDF to Utils Service for parsing
     const form = new FormData();
@@ -335,12 +303,11 @@ const autoFillProfile = async (req, res) => {
       {
         headers: {
           ...form.getHeaders(),
-          "x-internal-secret":
-            process.env.INTERNAL_SERVICE_SECRET,
+          "x-internal-secret": process.env.INTERNAL_SERVICE_SECRET,
         },
         maxBodyLength: Infinity,
         timeout: 120000,
-      }
+      },
     );
 
     const parsed = aiResponse.data.data;
@@ -375,7 +342,7 @@ const autoFillProfile = async (req, res) => {
           applicantId,
           parsed.summary?.trim() || null,
           parsed.linkedin?.trim() || null,
-        ]
+        ],
       );
     }
 
@@ -385,14 +352,12 @@ const autoFillProfile = async (req, res) => {
          SET name = $1,
              updated_at = CURRENT_TIMESTAMP
          WHERE id = $2`,
-        [parsed.name.trim(), applicantId]
+        [parsed.name.trim(), applicantId],
       );
     }
 
     // 5. Save extracted skills without duplicates
-    const skills = Array.isArray(parsed.skills)
-      ? parsed.skills
-      : [];
+    const skills = Array.isArray(parsed.skills) ? parsed.skills : [];
 
     for (const skill of skills) {
       if (typeof skill === "string" && skill.trim()) {
@@ -402,7 +367,7 @@ const autoFillProfile = async (req, res) => {
            VALUES ($1, $2)
            ON CONFLICT (applicant_id, skill_name)
            DO NOTHING`,
-          [applicantId, skill.trim()]
+          [applicantId, skill.trim()],
         );
       }
     }
@@ -428,7 +393,7 @@ const autoFillProfile = async (req, res) => {
 
     console.error(
       "Profile autofill error:",
-      error.response?.data || error.message
+      error.response?.data || error.message,
     );
 
     return res.status(500).json({
@@ -440,9 +405,128 @@ const autoFillProfile = async (req, res) => {
   }
 };
 
+const getResume = async (req, res) => {
+  try {
+    const requesterId = req.user.id;
+    const requesterRole = req.user.role;
+
+    // Applicant can only access their own resume.
+    let applicantId;
+
+    if (requesterRole === "applicant") {
+      applicantId = requesterId;
+    } else if (requesterRole === "recruiter") {
+      applicantId = Number(req.params.applicantId);
+
+      if (!Number.isInteger(applicantId) || applicantId <= 0) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid applicant ID",
+        });
+      }
+
+      // Verify that this recruiter received an application
+      // from this applicant.
+      const access = await db.query(
+        `SELECT 1
+         FROM applications a
+         JOIN jobs j ON j.id = a.job_id
+         WHERE a.applicant_id = $1
+           AND j.recruiter_id = $2
+         LIMIT 1`,
+        [applicantId, requesterId],
+      );
+
+      if (access.rowCount === 0) {
+        return res.status(403).json({
+          success: false,
+          message: "You are not authorized to view this resume",
+        });
+      }
+    } else {
+      return res.status(403).json({
+        success: false,
+        message: "Access denied",
+      });
+    }
+
+    // Get private Cloudinary asset details.
+    const result = await db.query(
+      `SELECT resume_public_id, resume_name
+       FROM applicant_profiles
+       WHERE user_id = $1`,
+      [applicantId],
+    );
+
+    const resume = result.rows[0];
+
+    if (!resume?.resume_public_id) {
+      return res.status(404).json({
+        success: false,
+        message: "Resume not found",
+      });
+    }
+
+    // Generate a short-lived signed URL on the server.
+    const signedUrl = cloudinary.utils.private_download_url(
+      resume.resume_public_id,
+      "pdf",
+      {
+        resource_type: "raw",
+        type: "authenticated",
+        expires_at: Math.floor(Date.now() / 1000) + 60,
+      },
+    );
+
+    // Fetch the PDF server-side.
+    const fileResponse = await axios.get(signedUrl, {
+      responseType: "stream",
+      timeout: 30000,
+    });
+
+    const safeName = (resume.resume_name || "resume.pdf").replace(
+      /[^a-zA-Z0-9._-]/g,
+      "_",
+    );
+
+    const download = req.query.download === "true";
+
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader(
+      "Content-Disposition",
+      `${download ? "attachment" : "inline"}; filename="${safeName}"`,
+    );
+    res.setHeader("Cache-Control", "private, no-store");
+
+    fileResponse.data.on("error", (error) => {
+      console.error("Resume stream error:", error.message);
+      if (!res.headersSent) {
+        res.status(502).end();
+      } else {
+        res.destroy(error);
+      }
+    });
+
+    fileResponse.data.pipe(res);
+  } catch (error) {
+    console.error(
+      "Resume delivery error:",
+      error.response?.data || error.message,
+    );
+
+    if (!res.headersSent) {
+      res.status(500).json({
+        success: false,
+        message: "Unable to retrieve resume",
+      });
+    }
+  }
+};
+
 module.exports = {
   uploadResume,
   deleteResume,
   parseExistingResume,
   autoFillProfile,
+  getResume,
 };

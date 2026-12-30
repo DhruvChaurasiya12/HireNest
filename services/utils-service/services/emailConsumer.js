@@ -4,7 +4,7 @@ const {
   EXCHANGE_NAME,
 } = require("../config/rabbitmq");
 
-const { sendEmail } = require("./emailService");
+const sendEmail = require("./emailService");
 
 const QUEUE_NAME = "HireNest.email.notifications";
 

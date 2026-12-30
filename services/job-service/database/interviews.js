@@ -8,9 +8,9 @@ const createInterviewsTable = async () => {
       application_id INTEGER NOT NULL UNIQUE
         REFERENCES applications(id) ON DELETE CASCADE,
 
-      invited_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-      preferred_at TIMESTAMP,
-      scheduled_at TIMESTAMP,
+      invited_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+      preferred_at TIMESTAMPTZ,
+      scheduled_at TIMESTAMPTZ,
 
       message TEXT,
 
@@ -22,8 +22,8 @@ const createInterviewsTable = async () => {
           'cancelled'
         )),
 
-      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-      updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
     )
   `);
 

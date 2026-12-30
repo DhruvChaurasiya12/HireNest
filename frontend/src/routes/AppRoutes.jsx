@@ -22,6 +22,7 @@ import Companies from "../pages/Recruiter/Companies";
 import RecruiterJobs from "../pages/Recruiter/RecruiterJobs";
 import Applications from "../pages/Recruiter/Applications";
 import RecruiterInterviews from "../pages/Recruiter/RecruiterInterviews";
+import PageNotFound from "../pages/NotFound/PageNotFound";
 
 const Page = ({ title }) => (
   <div className="min-h-screen flex items-center justify-center">
@@ -117,11 +118,6 @@ const AppRoutes = () => {
       <Route element={<ProtectedRoute />}>
         <Route element={<RoleBasedRoute allowedRoles={["recruiter"]} />}>
           <Route
-            path="/recruiter/dashboard"
-            element={<Page title="Recruiter Dashboard" />}
-          />
-
-          <Route
             path="/recruiter/profile"
             element={
               <MainLayout>
@@ -169,7 +165,7 @@ const AppRoutes = () => {
       </Route>
 
       {/* 404 */}
-      <Route path="*" element={<Page title="404 - Page Not Found" />} />
+      <Route path="*" element={<PageNotFound />} />
     </Routes>
   );
 };
