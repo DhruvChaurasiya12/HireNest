@@ -23,6 +23,7 @@ import RecruiterJobs from "../pages/Recruiter/RecruiterJobs";
 import Applications from "../pages/Recruiter/Applications";
 import RecruiterInterviews from "../pages/Recruiter/RecruiterInterviews";
 import PageNotFound from "../pages/NotFound/PageNotFound";
+import HomeRedirect from "./HomeRedirect";
 
 const Page = ({ title }) => (
   <div className="min-h-screen flex items-center justify-center">
@@ -33,14 +34,7 @@ const Page = ({ title }) => (
 const AppRoutes = () => {
   return (
     <Routes>
-      <Route
-        path="/"
-        element={
-          <MainLayout>
-            <Home />
-          </MainLayout>
-        }
-      />
+      <Route path="/" element={<HomeRedirect />} />
       <Route
         path="/jobs"
         element={

@@ -30,6 +30,69 @@ import {
   updateCachedProfile,
 } from "../../utils/profileCache";
 
+const formatLabel = (value) =>
+  value.replace(/_/g, " ").replace(/\b\w/g, (char) => char.toUpperCase());
+
+const formatValue = (value) => {
+  if (value === null || value === undefined || value === "") {
+    return "Not specified";
+  }
+
+  if (Array.isArray(value)) {
+    return value.map(formatValue).join(", ");
+  }
+
+  if (typeof value === "object") {
+    return Object.entries(value)
+      .map(([key, val]) => `${formatLabel(key)}: ${formatValue(val)}`)
+      .join(" • ");
+  }
+
+  return String(value);
+};
+
+const StructuredSection = ({ title, items, icon: Icon }) => {
+  if (!Array.isArray(items) || items.length === 0) return null;
+
+  return (
+    <div className="mt-7">
+      <div className="mb-4 flex items-center gap-2">
+        {Icon && <Icon size={18} className="text-indigo-600" />}
+        <h3 className="text-sm font-bold uppercase tracking-wide text-slate-500">
+          {title}
+        </h3>
+      </div>
+
+      <div className="grid gap-4">
+        {items.map((item, index) => (
+          <div
+            key={index}
+            className="rounded-xl border border-slate-200 bg-slate-50/70 p-5"
+          >
+            {typeof item === "string" ? (
+              <p className="text-sm leading-6 text-slate-700">{item}</p>
+            ) : (
+              <div className="grid gap-x-6 gap-y-4 sm:grid-cols-2">
+                {Object.entries(item).map(([key, value]) => (
+                  <div key={key} className="min-w-0">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">
+                      {formatLabel(key)}
+                    </p>
+
+                    <p className="mt-1 break-words text-sm font-medium leading-6 text-slate-700">
+                      {formatValue(value)}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+};
+
 const ApplicantProfile = () => {
   const { updateUser } = useAuth();
 
@@ -1091,27 +1154,31 @@ const ApplicantProfile = () => {
               Resume Extraction
             </h2>
 
+            {/* Summary */}
             {aiResult.summary && (
-              <div className="mt-5">
-                <p className="text-xs font-semibold uppercase text-slate-400">
-                  Summary
+              <div className="mt-6 rounded-xl border border-indigo-100 bg-indigo-50/50 p-5">
+                <p className="text-xs font-bold uppercase tracking-wide text-indigo-600">
+                  Professional Summary
                 </p>
-                <p className="mt-2 text-sm leading-7 text-slate-600">
+
+                <p className="mt-2 text-sm leading-7 text-slate-700">
                   {aiResult.summary}
                 </p>
               </div>
             )}
 
+            {/* Skills */}
             {aiResult.skills?.length > 0 && (
-              <div className="mt-5">
-                <p className="text-xs font-semibold uppercase text-slate-400">
+              <div className="mt-7">
+                <h3 className="text-sm font-bold uppercase tracking-wide text-slate-500">
                   Extracted Skills
-                </p>
+                </h3>
+
                 <div className="mt-3 flex flex-wrap gap-2">
                   {aiResult.skills.map((skill, index) => (
                     <span
                       key={`${skill}-${index}`}
-                      className="rounded-lg bg-indigo-50 px-3 py-2 text-xs font-semibold text-indigo-700"
+                      className="rounded-lg border border-indigo-100 bg-indigo-50 px-3 py-2 text-xs font-semibold text-indigo-700"
                     >
                       {skill}
                     </span>
@@ -1120,19 +1187,29 @@ const ApplicantProfile = () => {
               </div>
             )}
 
-            {["education", "experience", "projects", "certifications"].map(
-              (key) =>
-                aiResult[key]?.length > 0 && (
-                  <div key={key} className="mt-5">
-                    <p className="text-xs font-semibold uppercase text-slate-400">
-                      {key}
-                    </p>
-                    <pre className="mt-2 whitespace-pre-wrap break-words rounded-lg bg-slate-50 p-3 text-xs leading-6 text-slate-600">
-                      {JSON.stringify(aiResult[key], null, 2)}
-                    </pre>
-                  </div>
-                ),
-            )}
+            {/* Education */}
+            <StructuredSection title="Education" items={aiResult.education} />
+
+            {/* Experience */}
+            <StructuredSection
+              title="Work Experience"
+              items={aiResult.experience}
+            />
+
+            {/* Projects */}
+            <StructuredSection title="Projects" items={aiResult.projects} />
+
+            {/* Certifications */}
+            <StructuredSection
+              title="Certifications"
+              items={aiResult.certifications}
+            />
+
+            {/* Additional Information */}
+            <StructuredSection
+              title="Additional Information"
+              items={aiResult.additional_information}
+            />
           </section>
         )}
       </div>

@@ -20,30 +20,23 @@ const PORT = process.env.PORT || 5001;
 const startServer = async () => {
   try {
     await db.query("SELECT NOW()");
-    console.log("PostgreSQL connected successfully");
-
     await createTables();
 
-    // Connect Redis before loading routes and rate limiters
     try {
       await connectRedis();
-      console.log("Redis connected successfully");
     } catch (error) {
-      console.error("Redis unavailable:", error.message);
-      console.error("Check REDIS_URL and Redis server status.");
+      console.error("Redis connection failed:", error.message);
       process.exit(1);
     }
 
-    // Import routes only after Redis is connected
     const authRoutes = require("./routes/authRoutes");
-
     app.use("/auth", authRoutes);
 
     app.listen(PORT, "0.0.0.0", () => {
-      console.log(`Service running on port ${PORT}`);
+      console.log(`Auth Service running on port ${PORT}`);
     });
   } catch (error) {
-    console.error("Server startup failed:", error);
+    console.error("Auth Service startup failed:", error.message);
     process.exit(1);
   }
 };

@@ -31,27 +31,13 @@ services.forEach(({ prefix, target }) => {
     createProxyMiddleware({
       target,
       changeOrigin: true,
-
       pathFilter: (path) => path === prefix || path.startsWith(`${prefix}/`),
-
       proxyTimeout: 30000,
       timeout: 30000,
 
       on: {
-        proxyReq: (proxyReq, req) => {
-          console.log(
-            `[Gateway] ${req.method} ${req.originalUrl} -> ${target}${req.url}`,
-          );
-        },
-
-        proxyRes: (proxyRes, req) => {
-          console.log(
-            `[Gateway Response] ${req.method} ${req.originalUrl} -> ${proxyRes.statusCode}`,
-          );
-        },
-
         error: (error, req, res) => {
-          console.error(`Proxy error for ${prefix}:`, error.message);
+          console.error("API Gateway proxy error:", error.message);
 
           if (!res.headersSent) {
             res.status(502).json({

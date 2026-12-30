@@ -2,6 +2,7 @@ const db = require("../config/db");
 const axios = require("axios");
 const FormData = require("form-data");
 const clearJobCache = require("../utils/clearJobCache");
+const cloudinary = require("../config/cloudinary");
 
 // Create a job
 const createJob = async (req, res) => {

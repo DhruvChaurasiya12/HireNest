@@ -31,15 +31,13 @@ const PORT = process.env.PORT || 5002;
 const startServer = async () => {
   try {
     await db.query("SELECT NOW()");
-
-    console.log("PostgreSQL connected successfully");
-
     await createTables();
+
     app.listen(PORT, "0.0.0.0", () => {
-      console.log(`Service running on port ${PORT}`);
+      console.log(`User Service running on port ${PORT}`);
     });
   } catch (error) {
-    console.error("User Service startup failed:", error);
+    console.error("User Service startup failed:", error.message);
     process.exit(1);
   }
 };

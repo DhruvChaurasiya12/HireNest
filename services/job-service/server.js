@@ -21,23 +21,18 @@ app.get("/", (req, res) => {
     message: "HireNest Job Service is running",
   });
 });
+
 app.use("/jobs", jobRoutes);
 app.use("/applications", applicationRoutes);
 app.use("/interviews", interviewRoutes);
 
 const startServer = async () => {
   try {
-    // 1. Connect PostgreSQL
     await db.query("SELECT NOW()");
-    console.log("PostgreSQL connected successfully");
-
-    // 2. Create database tables
     await createTables();
 
-    // 3. Connect Redis (optional)
     try {
       await connectRedis();
-      console.log("Redis connected successfully");
     } catch (error) {
       console.error(
         "Redis unavailable. Continuing without cache:",
@@ -51,14 +46,13 @@ const startServer = async () => {
       console.error("RabbitMQ unavailable:", error.message);
     }
 
-    // 4. Start server
     const PORT = process.env.PORT || 5003;
 
     app.listen(PORT, "0.0.0.0", () => {
-      console.log(`Service running on port ${PORT}`);
+      console.log(`Job Service running on port ${PORT}`);
     });
   } catch (error) {
-    console.error("Job Service startup error:", error);
+    console.error("Job Service startup failed:", error.message);
     process.exit(1);
   }
 };
